@@ -1,0 +1,645 @@
+variable "yandex_token" {
+  description = "Yandex Cloud OAuth token"
+  type        = string
+  sensitive   = true
+}
+
+variable "cloud_id" {
+  description = "Yandex Cloud ID"
+  type        = string
+}
+
+variable "folder_id" {
+  description = "Yandex Cloud Folder ID"
+  type        = string
+}
+
+variable "zone" {
+  description = "Availability zone"
+  type        = string
+  default     = "{{ default_variables.zone }}"
+}
+
+{# VM переменные - генерируются только если есть VM #}
+{% if vm_count > 0 %}
+variable "vm_name" {
+  description = "Name of the virtual machine"
+  type        = string
+  default     = "{{ default_variables.vm_name }}"
+}
+
+variable "platform_id" {
+  description = "Platform ID (standard-v1, standard-v2, etc.)"
+  type        = string
+  default     = "{{ default_variables.platform_id }}"
+}
+
+variable "cores" {
+  description = "Number of CPU cores"
+  type        = number
+  default     = {{ default_variables.cores }}
+}
+
+variable "memory" {
+  description = "Amount of memory in GB"
+  type        = number
+  default     = {{ default_variables.memory }}
+}
+
+variable "image_id" {
+  description = "Image ID (e.g., Ubuntu 22.04)"
+  type        = string
+  default     = "{{ default_variables.image_id }}"
+}
+
+variable "disk_size" {
+  description = "Boot disk size in GB"
+  type        = number
+  default     = {{ default_variables.disk_size }}
+}
+
+variable "disk_type" {
+  description = "Disk type (network-ssd, network-hdd, network-ssd-nonreplicated)"
+  type        = string
+  default     = "{{ default_variables.disk_type }}"
+}
+
+variable "subnet_id" {
+  description = "Subnet ID"
+  type        = string
+}
+
+variable "enable_nat" {
+  description = "Enable NAT for internet access"
+  type        = bool
+  default     = {{ default_variables.enable_nat | terraform_bool }}
+}
+
+variable "ssh_user" {
+  description = "SSH user name"
+  type        = string
+  default     = "{{ default_variables.ssh_user }}"
+}
+
+variable "ssh_public_key" {
+  description = "SSH public key"
+  type        = string
+}
+
+variable "labels" {
+  description = "Resource labels"
+  type        = map(string)
+  default     = {}
+}
+{% endif %}
+
+{# PostgreSQL переменные #}
+{% if postgresql_count > 0 %}
+variable "cluster_name" {
+  description = "Name of the PostgreSQL cluster"
+  type        = string
+}
+
+variable "cluster_description" {
+  description = "Description of the PostgreSQL cluster"
+  type        = string
+  default     = null
+}
+
+variable "environment" {
+  description = "Environment (PRODUCTION, PRESTABLE)"
+  type        = string
+  default     = "{{ default_variables.environment }}"
+}
+
+variable "network_id" {
+  description = "Network ID"
+  type        = string
+}
+
+variable "postgresql_hosts" {
+  description = "List of PostgreSQL hosts. Each host must have name, zone, and subnet_id"
+  type = list(object({
+    name      = string
+    zone      = string
+    subnet_id = string
+  }))
+}
+
+variable "postgresql_version" {
+  description = "PostgreSQL version"
+  type        = string
+  default     = "{{ default_variables.postgresql_version }}"
+}
+
+variable "resource_preset_id" {
+  description = "Resource preset ID (s2.micro, s2.small, etc.)"
+  type        = string
+  default     = "{{ default_variables.resource_preset_id }}"
+}
+
+variable "disk_type_id" {
+  description = "Disk type (network-ssd, network-hdd)"
+  type        = string
+  default     = "{{ default_variables.disk_type_id }}"
+}
+
+variable "postgresql_config" {
+  description = "Map of PostgreSQL cluster configuration. Details info in a 'PostgreSQL cluster settings' of official documentation."
+  type        = map(any)
+  default     = null
+}
+
+variable "pooler_config" {
+  description = "Pooler configuration"
+  type = object({
+    pool_discard = optional(bool, null)
+    pooling_mode = optional(string, null)
+  })
+  default = null
+}
+
+variable "postgresql_databases" {
+  description = "List of databases. Each database must have name and owner"
+  type = list(object({
+    name       = string
+    owner      = string
+    lc_collate = optional(string, null)
+    lc_type    = optional(string, null)
+  }))
+  default = []
+}
+
+variable "postgresql_owners" {
+  description = "List of database owners. These users will be linked with databases via the owner parameter"
+  type = list(object({
+    name                = string
+    password            = optional(string, null)
+    grants              = optional(list(string), [])
+    login               = optional(bool, true)
+    conn_limit          = optional(number, null)
+    deletion_protection = optional(bool, null)
+  }))
+  default = []
+}
+
+variable "postgresql_users" {
+  description = "List of additional PostgreSQL users with own permissions"
+  type = list(object({
+    name                = string
+    password            = optional(string, null)
+    grants              = optional(list(string), [])
+    login               = optional(bool, true)
+    conn_limit          = optional(number, null)
+    permissions         = optional(list(string), [])
+    deletion_protection = optional(bool, null)
+  }))
+  default = []
+}
+
+variable "postgresql_security_groups_ids_list" {
+  description = "List of security group IDs to which the PostgreSQL cluster belongs"
+  type        = list(string)
+  default     = []
+}
+
+variable "postgresql_labels" {
+  description = "Resource labels"
+  type        = map(string)
+  default     = {}
+}
+
+variable "deletion_protection" {
+  description = "Deletion protection for the cluster"
+  type        = bool
+  default     = false
+}
+
+variable "postgresql_restore_parameters" {
+  description = "The cluster will be created from the specified backup"
+  type = object({
+    backup_id      = string
+    time           = optional(string, null)
+    time_inclusive = optional(bool, null)
+  })
+  default = null
+}
+
+variable "postgresql_dns_zone_id" {
+  description = "DNS zone ID for creating CNAME record"
+  type        = string
+  default     = null
+}
+
+variable "postgresql_dns_zone_name" {
+  description = "DNS zone name for CNAME record"
+  type        = string
+  default     = null
+}
+{% endif %}
+
+{# Redis переменные #}
+{% if redis_count > 0 %}
+variable "redis_cluster_name" {
+  description = "Name of the Redis cluster"
+  type        = string
+  default     = "{{ default_variables.redis_cluster_name }}"
+}
+
+variable "redis_environment" {
+  description = "Environment (PRODUCTION, PRESTABLE)"
+  type        = string
+  default     = "{{ default_variables.environment }}"
+}
+
+variable "redis_network_id" {
+  description = "Network ID"
+  type        = string
+}
+
+variable "redis_subnet_id" {
+  description = "Subnet ID"
+  type        = string
+}
+
+variable "redis_version" {
+  description = "Redis version (7.2, Valkey 8.0, or leave empty/null for default). Note: 6.2 and 7.0 are no longer supported."
+  type        = string
+  default     = "{{ default_variables.redis_version }}"
+}
+
+variable "redis_password" {
+  description = "Redis password"
+  type        = string
+  sensitive   = true
+}
+
+variable "redis_maxmemory_policy" {
+  description = "Maxmemory policy (ALLKEYS_LRU, VOLATILE_LRU, NOEVICTION, ALLKEYS_LFU, VOLATILE_LFU, ALLKEYS_RANDOM, VOLATILE_RANDOM, VOLATILE_TTL)"
+  type        = string
+  default     = "{{ default_variables.maxmemory_policy }}"
+}
+
+variable "redis_resource_preset_id" {
+  description = "Resource preset ID"
+  type        = string
+  default     = "{{ default_variables.redis_resource_preset_id }}"
+}
+
+variable "redis_disk_type_id" {
+  description = "Disk type (network-ssd, network-hdd)"
+  type        = string
+  default     = "{{ default_variables.disk_type_id }}"
+}
+
+variable "redis_disk_size" {
+  description = "Disk size in GB"
+  type        = number
+  default     = {{ default_variables.redis_disk_size }}
+}
+
+variable "redis_labels" {
+  description = "Resource labels"
+  type        = map(string)
+  default     = {}
+}
+{% endif %}
+
+{# MongoDB переменные #}
+{% if mongodb_count > 0 %}
+variable "mongodb_cluster_name" {
+  description = "Name of the MongoDB cluster"
+  type        = string
+  default     = "{{ default_variables.mongodb_cluster_name }}"
+}
+
+variable "mongodb_environment" {
+  description = "Environment (PRODUCTION, PRESTABLE)"
+  type        = string
+  default     = "{{ default_variables.environment }}"
+}
+
+variable "mongodb_network_id" {
+  description = "Network ID"
+  type        = string
+}
+
+variable "mongodb_subnet_id" {
+  description = "Subnet ID"
+  type        = string
+}
+
+variable "mongodb_version" {
+  description = "MongoDB version"
+  type        = string
+  default     = "{{ default_variables.mongodb_version }}"
+}
+
+variable "mongodb_database_name" {
+  description = "Database name"
+  type        = string
+  default     = "{{ default_variables.mongodb_database_name }}"
+}
+
+variable "mongodb_database_user" {
+  description = "Database user name"
+  type        = string
+  default     = "{{ default_variables.mongodb_database_user }}"
+}
+
+variable "mongodb_password" {
+  description = "Database user password"
+  type        = string
+  sensitive   = true
+}
+
+variable "mongodb_user_roles" {
+  description = "User roles"
+  type        = list(string)
+  default     = {{ default_variables.mongodb_user_roles | tojson }}
+}
+
+variable "mongodb_resource_preset_id" {
+  description = "Resource preset ID"
+  type        = string
+  default     = "{{ default_variables.mongodb_resource_preset_id }}"
+}
+
+variable "mongodb_disk_type_id" {
+  description = "Disk type (network-ssd, network-hdd)"
+  type        = string
+  default     = "{{ default_variables.disk_type_id }}"
+}
+
+variable "mongodb_disk_size" {
+  description = "Disk size in GB"
+  type        = number
+  default     = {{ default_variables.mongodb_disk_size }}
+}
+
+variable "mongodb_labels" {
+  description = "Resource labels"
+  type        = map(string)
+  default     = {}
+}
+{% endif %}
+
+{# S3 переменные #}
+{% if s3_count > 0 %}
+variable "s3_bucket_name" {
+  description = "Name of the S3 bucket (must be globally unique)"
+  type        = string
+}
+
+variable "s3_access_key_id" {
+  description = "Static access key ID (optional, required for CORS and lifecycle rules)"
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "s3_secret_access_key" {
+  description = "Static secret access key (optional, required for CORS and lifecycle rules)"
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "s3_max_size" {
+  description = "Maximum size of the bucket in bytes"
+  type        = number
+  default     = null
+}
+
+variable "s3_folder_id" {
+  description = "Folder ID for the bucket"
+  type        = string
+  default     = null
+}
+
+variable "s3_default_storage_class" {
+  description = "Default storage class (STANDARD, COLD, ICE)"
+  type        = string
+  default     = null
+}
+
+variable "s3_allow_public_read" {
+  description = "Allow public read access"
+  type        = bool
+  default     = false
+}
+
+variable "s3_allow_public_list" {
+  description = "Allow public list access"
+  type        = bool
+  default     = false
+}
+
+variable "s3_versioning_enabled" {
+  description = "Enable versioning"
+  type        = bool
+  default     = false
+}
+
+variable "s3_website_index_document" {
+  description = "Website index document"
+  type        = string
+  default     = null
+}
+
+variable "s3_website_error_document" {
+  description = "Website error document"
+  type        = string
+  default     = null
+}
+
+variable "s3_logging_target_bucket" {
+  description = "Target bucket for logging"
+  type        = string
+  default     = null
+}
+
+variable "s3_logging_target_prefix" {
+  description = "Target prefix for logging"
+  type        = string
+  default     = null
+}
+
+variable "s3_kms_key_id" {
+  description = "KMS key ID for encryption"
+  type        = string
+  default     = null
+}
+
+variable "s3_sse_algorithm" {
+  description = "Server-side encryption algorithm (AES256, aws:kms)"
+  type        = string
+  default     = "AES256"
+}
+
+variable "s3_https_certificate_id" {
+  description = "HTTPS certificate ID"
+  type        = string
+  default     = null
+}
+
+variable "s3_tags" {
+  description = "Resource tags"
+  type        = map(string)
+  default     = {}
+}
+
+variable "s3_lifecycle_rules" {
+  description = "List of lifecycle rules"
+  type = list(object({
+    id                                      = string
+    prefix                                  = optional(string, null)
+    enabled                               = optional(bool, true)
+    expiration_days                      = optional(number, null)
+    transition_days                      = optional(number, null)
+    transition_storage_class            = optional(string, null)
+    noncurrent_version_expiration_days  = optional(number, null)
+    noncurrent_version_transition_days  = optional(number, null)
+    noncurrent_version_transition_storage_class = optional(string, null)
+    abort_incomplete_multipart_upload_days = optional(number, null)
+  }))
+  default = []
+}
+
+variable "s3_cors_rules" {
+  description = "List of CORS rules (empty list to disable CORS)"
+  type = list(object({
+    allowed_headers = optional(list(string), ["*"])
+    allowed_methods = optional(list(string), ["GET", "PUT", "POST", "DELETE", "HEAD"])
+    allowed_origins = optional(list(string), [])
+    expose_headers  = optional(list(string), ["ETag"])
+    max_age_seconds = optional(number, 3600)
+  }))
+  default = []
+}
+{% endif %}
+
+{# Kafka переменные #}
+{% if kafka_count > 0 %}
+variable "kafka_cluster_name" {
+  description = "Name of the Kafka cluster"
+  type        = string
+  default     = "{{ default_variables.kafka_cluster_name }}"
+}
+
+variable "kafka_environment" {
+  description = "Environment (PRODUCTION, PRESTABLE)"
+  type        = string
+  default     = "{{ default_variables.environment }}"
+}
+
+variable "kafka_network_id" {
+  description = "Network ID"
+  type        = string
+}
+
+variable "kafka_version" {
+  description = "Kafka version"
+  type        = string
+  default     = "{{ default_variables.kafka_version }}"
+}
+
+variable "kafka_brokers_count" {
+  description = "Number of Kafka brokers"
+  type        = number
+  default     = {{ default_variables.brokers_count }}
+}
+
+variable "kafka_zones" {
+  description = "List of availability zones"
+  type        = list(string)
+  default     = {{ default_variables.kafka_zones | tojson }}
+}
+
+variable "kafka_assign_public_ip" {
+  description = "Assign public IP addresses"
+  type        = bool
+  default     = {{ default_variables.assign_public_ip | terraform_bool }}
+}
+
+variable "kafka_rest_api_enabled" {
+  description = "Enable REST API"
+  type        = bool
+  default     = {{ default_variables.rest_api_enabled | terraform_bool }}
+}
+
+variable "kafka_ui_enabled" {
+  description = "Enable Kafka UI"
+  type        = bool
+  default     = {{ default_variables.kafka_ui_enabled | terraform_bool }}
+}
+
+variable "kafka_resource_preset_id" {
+  description = "Kafka resource preset ID"
+  type        = string
+  default     = "{{ default_variables.kafka_resource_preset_id }}"
+}
+
+variable "kafka_disk_type_id" {
+  description = "Kafka disk type"
+  type        = string
+  default     = "{{ default_variables.disk_type_id }}"
+}
+
+variable "kafka_disk_size" {
+  description = "Kafka disk size in GB"
+  type        = number
+  default     = {{ default_variables.kafka_disk_size }}
+}
+
+variable "kafka_zookeeper_resource_preset_id" {
+  description = "ZooKeeper resource preset ID"
+  type        = string
+  default     = "{{ default_variables.zookeeper_resource_preset_id }}"
+}
+
+variable "kafka_zookeeper_disk_type_id" {
+  description = "ZooKeeper disk type"
+  type        = string
+  default     = "{{ default_variables.disk_type_id }}"
+}
+
+variable "kafka_zookeeper_disk_size" {
+  description = "ZooKeeper disk size in GB"
+  type        = number
+  default     = {{ default_variables.zookeeper_disk_size }}
+}
+
+variable "kafka_log_retention_ms" {
+  description = "Log retention in milliseconds"
+  type        = number
+  default     = {{ default_variables.log_retention_ms }}
+}
+
+variable "kafka_num_partitions" {
+  description = "Default number of partitions"
+  type        = number
+  default     = {{ default_variables.num_partitions }}
+}
+
+variable "kafka_users" {
+  description = "List of Kafka users with permissions"
+  type = list(object({
+    name        = string
+    password    = string
+    permissions = list(object({
+      topic_name  = string
+      role        = string
+      allow_hosts = optional(list(string), [])
+    }))
+  }))
+  default = []
+}
+
+variable "kafka_labels" {
+  description = "Resource labels"
+  type        = map(string)
+  default     = {}
+}
+{% endif %}
+

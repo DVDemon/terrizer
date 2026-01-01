@@ -1,0 +1,168 @@
+yandex_token = "{{ yandex_token }}"
+cloud_id     = "{{ cloud_id }}"
+folder_id    = "{{ folder_id }}"
+zone         = "{{ zone }}"
+{% if vm_list %}
+subnet_id    = "{{ vm_list[0].subnet_id }}"
+ssh_public_key = "{{ vm_list[0].ssh_public_key }}"
+{% endif %}
+{% if postgresql_list %}
+cluster_name = "{{ postgresql_list[0].cluster_name }}"
+network_id   = "{{ postgresql_list[0].network_id }}"
+postgresql_hosts = {{ postgresql_common_data.hosts | tojson }}
+postgresql_databases = {{ postgresql_common_data.databases | tojson }}
+postgresql_owners = {{ postgresql_common_data.owners | tojson }}
+postgresql_users = {{ postgresql_common_data.users | tojson }}
+{% if postgresql_common_data.postgresql_config %}
+postgresql_config = {{ postgresql_common_data.postgresql_config | tojson }}
+{% endif %}
+{% if postgresql_common_data.pooler_config %}
+pooler_config = {{ postgresql_common_data.pooler_config | tojson }}
+{% endif %}
+{% if postgresql_common_data.security_groups_ids_list %}
+postgresql_security_groups_ids_list = {{ postgresql_common_data.security_groups_ids_list | tojson }}
+{% endif %}
+{% if postgresql_common_data.labels %}
+postgresql_labels = {{ postgresql_common_data.labels | tojson }}
+{% endif %}
+{% if postgresql_common_data.restore_parameters %}
+postgresql_restore_parameters = {{ postgresql_common_data.restore_parameters | tojson }}
+{% endif %}
+{% if postgresql_common_data.dns_zone_id %}
+postgresql_dns_zone_id = "{{ postgresql_common_data.dns_zone_id }}"
+{% endif %}
+{% if postgresql_common_data.dns_zone_name %}
+postgresql_dns_zone_name = "{{ postgresql_common_data.dns_zone_name }}"
+{% endif %}
+{% endif %}
+{% if redis_list %}
+redis_cluster_name = "{{ redis_list[0].cluster_name }}"
+redis_network_id   = "{{ redis_list[0].network_id }}"
+redis_subnet_id    = "{{ redis_list[0].subnet_id }}"
+redis_password     = "{{ redis_list[0].redis_password }}"
+{% if redis_list[0].redis_version %}
+redis_version      = "{{ redis_list[0].redis_version }}"
+{% endif %}
+{% if redis_list[0].maxmemory_policy %}
+redis_maxmemory_policy = "{{ redis_list[0].maxmemory_policy }}"
+{% endif %}
+{% if redis_list[0].resource_preset_id %}
+redis_resource_preset_id = "{{ redis_list[0].resource_preset_id }}"
+{% endif %}
+{% if redis_list[0].disk_type_id %}
+redis_disk_type_id = "{{ redis_list[0].disk_type_id }}"
+{% endif %}
+{% if redis_list[0].disk_size %}
+redis_disk_size = {{ redis_list[0].disk_size }}
+{% endif %}
+{% endif %}
+{% if mongodb_list %}
+mongodb_cluster_name = "{{ mongodb_list[0].cluster_name }}"
+mongodb_network_id   = "{{ mongodb_list[0].network_id }}"
+mongodb_subnet_id    = "{{ mongodb_list[0].subnet_id }}"
+mongodb_password     = "{{ mongodb_list[0].database_password }}"
+{% if mongodb_list[0].mongodb_version %}
+mongodb_version      = "{{ mongodb_list[0].mongodb_version }}"
+{% endif %}
+{% if mongodb_list[0].database_name %}
+mongodb_database_name = "{{ mongodb_list[0].database_name }}"
+{% endif %}
+{% if mongodb_list[0].database_user %}
+mongodb_database_user = "{{ mongodb_list[0].database_user }}"
+{% endif %}
+{% if mongodb_list[0].user_roles %}
+mongodb_user_roles = {{ mongodb_list[0].user_roles | tojson }}
+{% endif %}
+{% if mongodb_list[0].resource_preset_id %}
+mongodb_resource_preset_id = "{{ mongodb_list[0].resource_preset_id }}"
+{% endif %}
+{% if mongodb_list[0].disk_type_id %}
+mongodb_disk_type_id = "{{ mongodb_list[0].disk_type_id }}"
+{% endif %}
+{% if mongodb_list[0].disk_size %}
+mongodb_disk_size = {{ mongodb_list[0].disk_size }}
+{% endif %}
+{% endif %}
+{% if s3_list %}
+s3_bucket_name = "{{ s3_list[0].bucket_name }}"
+{% if s3_list[0].access_key_id %}
+s3_access_key_id = "{{ s3_list[0].access_key_id }}"
+{% endif %}
+{% if s3_list[0].secret_access_key %}
+s3_secret_access_key = "{{ s3_list[0].secret_access_key }}"
+{% endif %}
+{% if s3_list[0].max_size %}
+s3_max_size = {{ s3_list[0].max_size }}
+{% endif %}
+{% if s3_list[0].folder_id %}
+s3_folder_id = "{{ s3_list[0].folder_id }}"
+{% endif %}
+{% if s3_list[0].default_storage_class %}
+s3_default_storage_class = "{{ s3_list[0].default_storage_class }}"
+{% endif %}
+{% if s3_list[0].allow_public_read %}
+s3_allow_public_read = {{ s3_list[0].allow_public_read | terraform_bool }}
+{% endif %}
+{% if s3_list[0].allow_public_list %}
+s3_allow_public_list = {{ s3_list[0].allow_public_list | terraform_bool }}
+{% endif %}
+{% if s3_list[0].versioning_enabled %}
+s3_versioning_enabled = {{ s3_list[0].versioning_enabled | terraform_bool }}
+{% endif %}
+{% if s3_list[0].website_index_document %}
+s3_website_index_document = "{{ s3_list[0].website_index_document }}"
+{% endif %}
+{% if s3_list[0].website_error_document %}
+s3_website_error_document = "{{ s3_list[0].website_error_document }}"
+{% endif %}
+{% if s3_list[0].logging_target_bucket %}
+s3_logging_target_bucket = "{{ s3_list[0].logging_target_bucket }}"
+{% endif %}
+{% if s3_list[0].logging_target_prefix %}
+s3_logging_target_prefix = "{{ s3_list[0].logging_target_prefix }}"
+{% endif %}
+{% if s3_list[0].kms_key_id %}
+s3_kms_key_id = "{{ s3_list[0].kms_key_id }}"
+{% endif %}
+{% if s3_list[0].sse_algorithm %}
+s3_sse_algorithm = "{{ s3_list[0].sse_algorithm }}"
+{% endif %}
+{% if s3_list[0].https_certificate_id %}
+s3_https_certificate_id = "{{ s3_list[0].https_certificate_id }}"
+{% endif %}
+{% if s3_list[0].tags %}
+s3_tags = {{ s3_list[0].tags | tojson }}
+{% endif %}
+{% if s3_list[0].lifecycle_rules %}
+s3_lifecycle_rules = {{ s3_list[0].lifecycle_rules | tojson }}
+{% endif %}
+{% if s3_list[0].cors_rules %}
+s3_cors_rules = {{ s3_list[0].cors_rules | tojson }}
+{% endif %}
+{% endif %}
+{% if kafka_list %}
+kafka_cluster_name = "{{ kafka_list[0].cluster_name }}"
+kafka_network_id   = "{{ kafka_list[0].network_id }}"
+kafka_version      = "{{ kafka_list[0].kafka_version }}"
+kafka_brokers_count = {{ kafka_list[0].brokers_count }}
+kafka_zones = {{ kafka_list[0].zones | tojson }}
+kafka_assign_public_ip = {{ kafka_list[0].assign_public_ip | terraform_bool }}
+kafka_rest_api_enabled = {{ kafka_list[0].rest_api_enabled | terraform_bool }}
+kafka_ui_enabled = {{ kafka_list[0].kafka_ui_enabled | terraform_bool }}
+kafka_resource_preset_id = "{{ kafka_list[0].kafka_resource_preset_id }}"
+kafka_disk_type_id = "{{ kafka_list[0].kafka_disk_type_id }}"
+kafka_disk_size = {{ kafka_list[0].kafka_disk_size }}
+kafka_zookeeper_resource_preset_id = "{{ kafka_list[0].zookeeper_resource_preset_id }}"
+kafka_zookeeper_disk_type_id = "{{ kafka_list[0].zookeeper_disk_type_id }}"
+kafka_zookeeper_disk_size = {{ kafka_list[0].zookeeper_disk_size }}
+{% if kafka_list[0].log_retention_ms %}
+kafka_log_retention_ms = {{ kafka_list[0].log_retention_ms }}
+{% endif %}
+{% if kafka_list[0].num_partitions %}
+kafka_num_partitions = {{ kafka_list[0].num_partitions }}
+{% endif %}
+{% if kafka_list[0].users %}
+kafka_users = {{ kafka_list[0].users | tojson }}
+{% endif %}
+{% endif %}
+

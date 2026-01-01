@@ -1,0 +1,184 @@
+{# Outputs для виртуальных машин #}
+{% for vm in vm_list %}
+output "{{ vm.resource_name }}_id" {
+  description = "ID of the created virtual machine {{ vm.vm_name }}"
+  value       = yandex_compute_instance.{{ vm.resource_name }}.id
+}
+
+output "{{ vm.resource_name }}_name" {
+  description = "Name of the virtual machine {{ vm.vm_name }}"
+  value       = yandex_compute_instance.{{ vm.resource_name }}.name
+}
+
+output "{{ vm.resource_name }}_external_ip" {
+  description = "External IP address of the virtual machine {{ vm.vm_name }}"
+  value       = yandex_compute_instance.{{ vm.resource_name }}.network_interface[0].nat_ip_address
+}
+
+output "{{ vm.resource_name }}_internal_ip" {
+  description = "Internal IP address of the virtual machine {{ vm.vm_name }}"
+  value       = yandex_compute_instance.{{ vm.resource_name }}.network_interface[0].ip_address
+}
+
+output "{{ vm.resource_name }}_fqdn" {
+  description = "FQDN of the virtual machine {{ vm.vm_name }}"
+  value       = yandex_compute_instance.{{ vm.resource_name }}.fqdn
+}
+{% endfor %}
+
+{# Outputs для PostgreSQL кластеров #}
+{% for pg in postgresql_list %}
+output "{{ pg.resource_name }}_cluster_id" {
+  description = "PostgreSQL cluster ID"
+  value       = yandex_mdb_postgresql_cluster.{{ pg.resource_name }}.id
+}
+
+output "{{ pg.resource_name }}_cluster_name" {
+  description = "PostgreSQL cluster name"
+  value       = yandex_mdb_postgresql_cluster.{{ pg.resource_name }}.name
+}
+
+output "{{ pg.resource_name }}_cluster_fqdns_list" {
+  description = "PostgreSQL cluster nodes FQDN list"
+  value       = [for host in yandex_mdb_postgresql_cluster.{{ pg.resource_name }}.host : host.fqdn]
+}
+
+output "{{ pg.resource_name }}_cluster_host_names_list" {
+  description = "PostgreSQL cluster host names list"
+  value       = [for host in yandex_mdb_postgresql_cluster.{{ pg.resource_name }}.host : host.name]
+}
+
+output "{{ pg.resource_name }}_connection_host_cname" {
+  description = "PostgreSQL cluster connection host CNAME"
+  value       = var.postgresql_dns_zone_id != null && var.postgresql_dns_zone_id != "" ? yandex_dns_recordset.{{ pg.resource_name }}_rw[0].name : null
+}
+
+output "{{ pg.resource_name }}_connection_step_1" {
+  description = "1 step - Install certificate"
+  value       = "mkdir --parents ~/.postgresql && curl -sfL \"https://storage.yandexcloud.net/cloud-certs/CA.pem\" -o ~/.postgresql/root.crt && chmod 0600 ~/.postgresql/root.crt"
+}
+
+output "{{ pg.resource_name }}_connection_step_2" {
+  description = "How connect to PostgreSQL cluster? 1. Install certificate mkdir --parents ~/.postgresql && \\ curl -sfL \"https://storage.yandexcloud.net/cloud-certs/CA.pem\" -o ~/.postgresql/root.crt && \\ chmod 0600 ~/.postgresql/root.crt 2. Run connection string from the output value"
+  value = length(yandex_mdb_postgresql_cluster.{{ pg.resource_name }}.host) > 0 ? "psql \"host=${yandex_mdb_postgresql_cluster.{{ pg.resource_name }}.host[0].fqdn} port=6432 sslmode=verify-full dbname=${length(var.postgresql_databases) > 0 ? var.postgresql_databases[0].name : ""} user=${length(var.postgresql_owners) > 0 ? var.postgresql_owners[0].name : ""} target_session_attrs=read-write\"" : null
+}
+
+output "{{ pg.resource_name }}_databases" {
+  description = "List of databases names"
+  value       = [for db in yandex_mdb_postgresql_database.{{ pg.resource_name }}_database : db.name]
+}
+
+output "{{ pg.resource_name }}_owners_data" {
+  description = "List of owners with passwords"
+  value = {
+    for owner in var.postgresql_owners : owner.name => {
+      name     = owner.name
+      password = owner.password != null ? owner.password : random_password.{{ pg.resource_name }}_owner_password[owner.name].result
+    }
+  }
+  sensitive = true
+}
+
+output "{{ pg.resource_name }}_users_data" {
+  description = "List of users with passwords"
+  value = {
+    for user in var.postgresql_users : user.name => {
+      name     = user.name
+      password = user.password != null ? user.password : (try(random_password.{{ pg.resource_name }}_user_password[user.name], null) != null ? random_password.{{ pg.resource_name }}_user_password[user.name].result : null)
+    }
+  }
+  sensitive = true
+}
+{% endfor %}
+
+{# Outputs для Redis кластеров #}
+{% for redis in redis_list %}
+output "{{ redis.resource_name }}_cluster_id" {
+  description = "ID of the Redis cluster {{ redis.cluster_name }}"
+  value       = yandex_mdb_redis_cluster.{{ redis.resource_name }}.id
+}
+
+output "{{ redis.resource_name }}_cluster_name" {
+  description = "Name of the Redis cluster {{ redis.cluster_name }}"
+  value       = yandex_mdb_redis_cluster.{{ redis.resource_name }}.name
+}
+
+output "{{ redis.resource_name }}_cluster_fqdn" {
+  description = "FQDN of the Redis cluster {{ redis.cluster_name }}"
+  value       = yandex_mdb_redis_cluster.{{ redis.resource_name }}.host[0].fqdn
+}
+
+output "{{ redis.resource_name }}_cluster_port" {
+  description = "Redis port"
+  value       = 6379
+}
+{% endfor %}
+
+{# Outputs для MongoDB кластеров #}
+{% for mongodb in mongodb_list %}
+output "{{ mongodb.resource_name }}_cluster_id" {
+  description = "ID of the MongoDB cluster {{ mongodb.cluster_name }}"
+  value       = yandex_mdb_mongodb_cluster.{{ mongodb.resource_name }}.id
+}
+
+output "{{ mongodb.resource_name }}_cluster_name" {
+  description = "Name of the MongoDB cluster {{ mongodb.cluster_name }}"
+  value       = yandex_mdb_mongodb_cluster.{{ mongodb.resource_name }}.name
+}
+
+output "{{ mongodb.resource_name }}_cluster_fqdn" {
+  description = "FQDN of the MongoDB cluster {{ mongodb.cluster_name }}"
+  value       = yandex_mdb_mongodb_cluster.{{ mongodb.resource_name }}.host[0]
+}
+
+{% if mongodb.database_name %}
+output "{{ mongodb.resource_name }}_database_name" {
+  description = "Database name"
+  value       = yandex_mdb_mongodb_database.{{ mongodb.resource_name }}_database.name
+}
+{% endif %}
+
+{% if mongodb.database_user %}
+output "{{ mongodb.resource_name }}_database_user" {
+  description = "Database user name"
+  value       = yandex_mdb_mongodb_user.{{ mongodb.resource_name }}_user.name
+}
+{% endif %}
+{% endfor %}
+
+{# Outputs для S3 бакетов #}
+{% for s3 in s3_list %}
+output "{{ s3.resource_name }}_bucket_name" {
+  description = "Name of the bucket {{ s3.bucket_name }}"
+  value       = yandex_storage_bucket.{{ s3.resource_name }}.bucket
+}
+
+output "{{ s3.resource_name }}_bucket_domain_name" {
+  description = "Domain name of the bucket {{ s3.bucket_name }}"
+  value       = yandex_storage_bucket.{{ s3.resource_name }}.bucket_domain_name
+}
+
+output "{{ s3.resource_name }}_bucket_website_endpoint" {
+  description = "Website endpoint of the bucket {{ s3.bucket_name }}"
+  value       = yandex_storage_bucket.{{ s3.resource_name }}.website_endpoint
+}
+{% endfor %}
+
+{# Outputs для Kafka кластеров #}
+{% for kafka in kafka_list %}
+output "{{ kafka.resource_name }}_cluster_id" {
+  description = "ID of the Kafka cluster {{ kafka.cluster_name }}"
+  value       = yandex_mdb_kafka_cluster.{{ kafka.resource_name }}.id
+}
+
+output "{{ kafka.resource_name }}_cluster_name" {
+  description = "Name of the Kafka cluster {{ kafka.cluster_name }}"
+  value       = yandex_mdb_kafka_cluster.{{ kafka.resource_name }}.name
+}
+
+output "{{ kafka.resource_name }}_broker_port" {
+  description = "Kafka broker port"
+  value       = 9091
+}
+{% endfor %}
+

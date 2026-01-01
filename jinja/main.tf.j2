@@ -1,0 +1,476 @@
+terraform {
+  required_providers {
+    yandex = {
+      source  = "yandex-cloud/yandex"
+      version = "~> 0.100"
+    }
+{% if postgresql_count > 0 %}
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.3"
+    }
+{% endif %}
+  }
+  required_version = ">= 1.3.0"
+}
+
+provider "yandex" {
+  token     = var.yandex_token
+  cloud_id  = var.cloud_id
+  folder_id = var.folder_id
+  zone      = var.zone
+}
+
+# Создание виртуальных машин
+{% for vm in vm_list %}
+resource "yandex_compute_instance" "{{ vm.resource_name }}" {
+  name        = "{{ vm.vm_name }}"
+  platform_id = "{{ vm.platform_id }}"
+  zone        = var.zone
+
+  resources {
+    cores  = {{ vm.cores }}
+    memory = {{ vm.memory }}
+  }
+
+  boot_disk {
+    initialize_params {
+      image_id = "{{ vm.image_id }}"
+      size     = {{ vm.disk_size }}
+      type     = "{{ vm.disk_type }}"
+    }
+  }
+
+  network_interface {
+    subnet_id = "{{ vm.subnet_id }}"
+    nat       = {{ vm.enable_nat | terraform_bool }}
+  }
+
+  metadata = {
+    ssh-keys = "{{ vm.ssh_user }}:{{ vm.ssh_public_key }}"
+  }
+
+  labels = var.labels
+}
+{% endfor %}
+
+# Создание PostgreSQL кластеров
+{% for pg in postgresql_list %}
+# Генерация паролей для владельцев баз данных
+resource "random_password" "{{ pg.resource_name }}_owner_password" {
+  for_each = { for owner in var.postgresql_owners : owner.name => owner }
+  length   = 16
+  special  = true
+}
+
+# Генерация паролей для пользователей
+resource "random_password" "{{ pg.resource_name }}_user_password" {
+  for_each = {
+    for user in var.postgresql_users : user.name => user
+    if user.password == null
+  }
+  length  = 16
+  special = true
+}
+
+# Создание PostgreSQL кластера
+resource "yandex_mdb_postgresql_cluster" "{{ pg.resource_name }}" {
+  name        = "{{ pg.cluster_name }}"
+{% if pg.cluster_description %}
+  description = "{{ pg.cluster_description }}"
+{% endif %}
+  environment = "{{ pg.environment }}"
+  network_id  = "{{ pg.network_id }}"
+
+  config {
+    version = "{{ pg.postgresql_version }}"
+    resources {
+      resource_preset_id = "{{ pg.resource_preset_id }}"
+      disk_type_id       = "{{ pg.disk_type_id }}"
+      disk_size          = {{ pg.disk_size }}
+    }
+
+    postgresql_config = var.postgresql_config != null ? var.postgresql_config : {}
+
+    dynamic "pooler_config" {
+      for_each = var.pooler_config != null ? [var.pooler_config] : []
+      content {
+        pool_discard = pooler_config.value.pool_discard
+        pooling_mode = pooler_config.value.pooling_mode
+      }
+    }
+  }
+
+  dynamic "host" {
+    for_each = var.postgresql_hosts
+    content {
+      name      = host.value.name
+      zone      = host.value.zone
+      subnet_id = host.value.subnet_id
+    }
+  }
+
+  security_group_ids = var.postgresql_security_groups_ids_list
+
+  labels = var.postgresql_labels
+
+  deletion_protection = {{ pg.deletion_protection | terraform_bool }}
+
+  dynamic "restore" {
+    for_each = var.postgresql_restore_parameters != null ? [1] : []
+    content {
+      backup_id      = var.postgresql_restore_parameters.backup_id
+      time           = var.postgresql_restore_parameters.time
+      time_inclusive = var.postgresql_restore_parameters.time_inclusive
+    }
+  }
+}
+
+# Создание баз данных
+resource "yandex_mdb_postgresql_database" "{{ pg.resource_name }}_database" {
+  for_each = { for db in var.postgresql_databases : db.name => db }
+
+  cluster_id = yandex_mdb_postgresql_cluster.{{ pg.resource_name }}.id
+  name       = each.value.name
+  owner      = each.value.owner
+  lc_collate = lookup(each.value, "lc_collate", null)
+  lc_type    = lookup(each.value, "lc_type", null)
+}
+
+# Создание владельцев баз данных
+resource "yandex_mdb_postgresql_user" "{{ pg.resource_name }}_owner" {
+  for_each = { for owner in var.postgresql_owners : owner.name => owner }
+
+  cluster_id = yandex_mdb_postgresql_cluster.{{ pg.resource_name }}.id
+  name       = each.value.name
+  password   = each.value.password != null ? each.value.password : random_password.{{ pg.resource_name }}_owner_password[each.value.name].result
+  grants     = lookup(each.value, "grants", [])
+  login      = lookup(each.value, "login", true)
+  conn_limit = lookup(each.value, "conn_limit", null)
+
+  deletion_protection = lookup(each.value, "deletion_protection", null)
+}
+
+# Создание пользователей с правами доступа
+resource "yandex_mdb_postgresql_user" "{{ pg.resource_name }}_user" {
+  for_each = { for user in var.postgresql_users : user.name => user }
+
+  cluster_id = yandex_mdb_postgresql_cluster.{{ pg.resource_name }}.id
+  name       = each.value.name
+  password   = each.value.password != null ? each.value.password : random_password.{{ pg.resource_name }}_user_password[each.value.name].result
+  grants     = lookup(each.value, "grants", [])
+  login      = lookup(each.value, "login", true)
+  conn_limit = lookup(each.value, "conn_limit", null)
+
+  dynamic "permission" {
+    for_each = lookup(each.value, "permissions", [])
+    content {
+      database_name = permission.value
+    }
+  }
+
+  deletion_protection = lookup(each.value, "deletion_protection", null)
+}
+
+# Создание DNS записи для read-write хоста (если указан домен)
+resource "yandex_dns_recordset" "{{ pg.resource_name }}_rw" {
+  count = var.postgresql_dns_zone_id != null && var.postgresql_dns_zone_id != "" ? 1 : 0
+
+  zone_id = var.postgresql_dns_zone_id
+  name    = var.postgresql_dns_zone_name != null ? var.postgresql_dns_zone_name : "{{ pg.cluster_name }}.rw"
+  type    = "CNAME"
+  ttl     = 200
+  data    = [yandex_mdb_postgresql_cluster.{{ pg.resource_name }}.host[0].fqdn]
+}
+{% endfor %}
+
+# Создание Redis кластеров
+{% for redis in redis_list %}
+resource "yandex_mdb_redis_cluster" "{{ redis.resource_name }}" {
+  name        = "{{ redis.cluster_name }}"
+  environment = "{{ redis.environment }}"
+  network_id  = "{{ redis.network_id }}"
+
+  config {
+    password         = var.redis_password
+    maxmemory_policy = var.redis_maxmemory_policy
+{% if redis.redis_version and redis.redis_version != "" %}
+    version          = "{{ redis.redis_version }}"
+{% endif %}
+  }
+
+  resources {
+    resource_preset_id = "{{ redis.resource_preset_id }}"
+    disk_type_id       = "{{ redis.disk_type_id }}"
+    disk_size          = {{ redis.disk_size }}
+  }
+
+  host {
+    zone      = var.zone
+    subnet_id = "{{ redis.subnet_id }}"
+  }
+
+  labels = var.redis_labels
+}
+{% endfor %}
+
+# Создание MongoDB кластеров
+{% for mongodb in mongodb_list %}
+resource "yandex_mdb_mongodb_cluster" "{{ mongodb.resource_name }}" {
+  name        = "{{ mongodb.cluster_name }}"
+  environment = "{{ mongodb.environment }}"
+  network_id  = "{{ mongodb.network_id }}"
+
+  cluster_config {
+    version = "{{ mongodb.mongodb_version }}"
+  }
+
+  host {
+    zone_id   = var.zone
+    subnet_id = "{{ mongodb.subnet_id }}"
+  }
+
+  resources_mongod {
+    resource_preset_id = "{{ mongodb.resource_preset_id }}"
+    disk_type_id       = "{{ mongodb.disk_type_id }}"
+    disk_size          = {{ mongodb.disk_size }}
+  }
+
+  labels = var.mongodb_labels
+}
+
+# Создание базы данных MongoDB
+{% if mongodb.database_name %}
+resource "yandex_mdb_mongodb_database" "{{ mongodb.resource_name }}_database" {
+  cluster_id = yandex_mdb_mongodb_cluster.{{ mongodb.resource_name }}.id
+  name       = "{{ mongodb.database_name }}"
+}
+{% endif %}
+
+# Создание пользователя MongoDB
+{% if mongodb.database_user %}
+resource "yandex_mdb_mongodb_user" "{{ mongodb.resource_name }}_user" {
+  cluster_id = yandex_mdb_mongodb_cluster.{{ mongodb.resource_name }}.id
+  name       = "{{ mongodb.database_user }}"
+  password   = var.mongodb_password
+
+{% if mongodb.database_name %}
+  permission {
+    database_name = "{{ mongodb.database_name }}"
+    roles         = var.mongodb_user_roles
+  }
+{% endif %}
+}
+{% endif %}
+{% endfor %}
+
+# Создание S3 бакетов
+{% for s3 in s3_list %}
+{% set has_access_keys = s3.access_key_id and s3.access_key_id != "" and s3.secret_access_key and s3.secret_access_key != "" %}
+resource "yandex_storage_bucket" "{{ s3.resource_name }}" {
+  bucket = "{{ s3.bucket_name }}"
+
+  # Access keys are optional - only needed for CORS and lifecycle rules
+{% if has_access_keys %}
+  access_key = "{{ s3.access_key_id }}"
+  secret_key = "{{ s3.secret_access_key }}"
+{% endif %}
+
+{% if s3.website_index_document or s3.website_error_document %}
+  website {
+{% if s3.website_index_document %}
+    index_document = "{{ s3.website_index_document }}"
+{% endif %}
+{% if s3.website_error_document %}
+    error_document = "{{ s3.website_error_document }}"
+{% endif %}
+  }
+{% endif %}
+
+{% if s3.lifecycle_rules and has_access_keys %}
+{% for rule in s3.lifecycle_rules %}
+  lifecycle_rule {
+    id      = "{{ rule.get('id', 'rule_' + loop.index|string) }}"
+{% if rule.get('prefix') %}
+    prefix  = "{{ rule.get('prefix') }}"
+{% endif %}
+    enabled = {{ rule.get('enabled', true) | terraform_bool }}
+
+{% if rule.get('expiration_days') %}
+    expiration {
+      days = {{ rule.get('expiration_days') }}
+    }
+{% endif %}
+
+{% if rule.get('transition_days') and rule.get('transition_storage_class') %}
+    transition {
+      days          = {{ rule.get('transition_days') }}
+      storage_class = "{{ rule.get('transition_storage_class') }}"
+    }
+{% endif %}
+
+{% if rule.get('noncurrent_version_expiration_days') %}
+    noncurrent_version_expiration {
+      days = {{ rule.get('noncurrent_version_expiration_days') }}
+    }
+{% endif %}
+
+{% if rule.get('noncurrent_version_transition_days') and rule.get('noncurrent_version_transition_storage_class') %}
+    noncurrent_version_transition {
+      days          = {{ rule.get('noncurrent_version_transition_days') }}
+      storage_class = "{{ rule.get('noncurrent_version_transition_storage_class') }}"
+    }
+{% endif %}
+
+{% if rule.get('abort_incomplete_multipart_upload_days') %}
+    abort_incomplete_multipart_upload_days = {{ rule.get('abort_incomplete_multipart_upload_days') }}
+{% endif %}
+  }
+{% endfor %}
+{% endif %}
+
+{% if s3.cors_rules and has_access_keys %}
+{% for cors in s3.cors_rules %}
+{% if cors.get('allowed_origins') and cors.get('allowed_origins')|length > 0 %}
+  cors_rule {
+    allowed_headers = {{ cors.get('allowed_headers', ['*']) | tojson }}
+    allowed_methods = {{ cors.get('allowed_methods', ['GET', 'PUT']) | tojson }}
+    allowed_origins = {{ cors.get('allowed_origins', []) | tojson }}
+    expose_headers  = {{ cors.get('expose_headers', ['ETag']) | tojson }}
+    max_age_seconds = {{ cors.get('max_age_seconds', 3600) }}
+  }
+{% endif %}
+{% endfor %}
+{% endif %}
+
+  versioning {
+    enabled = {{ s3.versioning_enabled | terraform_bool }}
+  }
+
+{% if s3.sse_algorithm == "aws:kms" and s3.kms_key_id and s3.kms_key_id != "" %}
+  server_side_encryption_configuration {
+    rule {
+      apply_server_side_encryption_by_default {
+        kms_master_key_id = "{{ s3.kms_key_id }}"
+        sse_algorithm     = "aws:kms"
+      }
+    }
+  }
+{% endif %}
+
+{% if s3.logging_target_bucket %}
+  logging {
+    target_bucket = "{{ s3.logging_target_bucket }}"
+{% if s3.logging_target_prefix %}
+    target_prefix = "{{ s3.logging_target_prefix }}"
+{% endif %}
+  }
+{% endif %}
+
+{% if s3.max_size %}
+  max_size = {{ s3.max_size }}
+{% endif %}
+
+{% if s3.folder_id %}
+  folder_id = "{{ s3.folder_id }}"
+{% else %}
+  folder_id = var.folder_id
+{% endif %}
+
+{% if s3.default_storage_class %}
+  default_storage_class = "{{ s3.default_storage_class }}"
+{% endif %}
+
+  anonymous_access_flags {
+    read = {{ s3.allow_public_read | terraform_bool }}
+    list = {{ s3.allow_public_list | terraform_bool }}
+  }
+
+{% if s3.https_certificate_id %}
+  https = {
+    certificate_id = "{{ s3.https_certificate_id }}"
+  }
+{% endif %}
+
+{% if s3.tags %}
+  tags = {{ s3.tags | tojson }}
+{% endif %}
+}
+{% endfor %}
+
+# Создание Kafka кластеров
+{% for kafka in kafka_list %}
+resource "yandex_mdb_kafka_cluster" "{{ kafka.resource_name }}" {
+  name        = "{{ kafka.cluster_name }}"
+  environment = "{{ kafka.environment }}"
+  network_id  = "{{ kafka.network_id }}"
+
+{% if kafka.users %}
+{% for user in kafka.users %}
+  user {
+    name     = "{{ user.get('name', '') }}"
+    password = "{{ user.get('password', '') }}"
+
+{% if user.get('permissions') %}
+{% for permission in user.get('permissions', []) %}
+    permission {
+      topic_name = "{{ permission.get('topic_name', '') }}"
+      role       = "{{ permission.get('role', 'ACCESS_ROLE_CONSUMER') }}"
+{% if permission.get('allow_hosts') and permission.get('allow_hosts')|length > 0 %}
+      allow_hosts = {{ permission.get('allow_hosts', []) | tojson }}
+{% endif %}
+    }
+{% endfor %}
+{% endif %}
+  }
+{% endfor %}
+{% endif %}
+
+  config {
+    version          = "{{ kafka.kafka_version }}"
+    brokers_count    = {{ kafka.brokers_count }}
+    zones            = {{ kafka.zones | tojson }}
+    assign_public_ip = {{ kafka.assign_public_ip | terraform_bool }}
+
+    rest_api {
+      enabled = {{ kafka.rest_api_enabled | terraform_bool }}
+    }
+
+    kafka_ui {
+      enabled = {{ kafka.kafka_ui_enabled | terraform_bool }}
+    }
+
+    kafka {
+      resources {
+        resource_preset_id = "{{ kafka.kafka_resource_preset_id }}"
+        disk_type_id       = "{{ kafka.kafka_disk_type_id }}"
+        disk_size          = {{ kafka.kafka_disk_size }}
+      }
+
+{% if kafka.log_retention_ms or kafka.num_partitions %}
+      kafka_config {
+{% if kafka.log_retention_ms %}
+        log_retention_ms = {{ kafka.log_retention_ms }}
+{% endif %}
+{% if kafka.num_partitions %}
+        num_partitions   = {{ kafka.num_partitions }}
+{% endif %}
+      }
+{% endif %}
+    }
+
+    zookeeper {
+      resources {
+        resource_preset_id = "{{ kafka.zookeeper_resource_preset_id }}"
+        disk_type_id       = "{{ kafka.zookeeper_disk_type_id }}"
+        disk_size          = {{ kafka.zookeeper_disk_size }}
+      }
+    }
+  }
+
+{% if kafka.labels %}
+  labels = {{ kafka.labels | tojson }}
+{% endif %}
+}
+{% endfor %}
+
